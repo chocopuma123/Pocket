@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Pocket">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f0f0f'/%3E%3Cpath d='M18 20h28v18L32 47 18 38z' fill='none' stroke='%23ececec' stroke-width='3.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f0f0f'/%3E%3Ctext x='32' y='46' font-family='-apple-system,Helvetica,Arial,sans-serif' font-size='42' font-weight='600' text-anchor='middle' fill='%23ececec'%3E%E2%82%AC%3C/text%3E%3C/svg%3E">
 <style>
 /* VOICE: quiet, private, unhurried. Money stated plainly, nothing shouting.
    IDEA: a dark night-mode ledger: one large figure, everything else whispered.
@@ -197,13 +197,25 @@ label.f textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-
 .seg button{border:0;background:none;border-radius:9px;min-height:40px;font-weight:500;color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--card3);color:var(--ink)}
 details summary{cursor:pointer;color:var(--ink2)}
+.brand{display:flex;align-items:center;gap:9px}
+.brand .mark{width:28px;height:28px;border-radius:8px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:17px;font-weight:600;line-height:1}
+.dots{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:12px}
+.dots label{position:relative;width:36px;height:44px;display:grid;place-items:center;flex:none}
+.dots label.all{width:auto;padding-right:4px}
+.dots input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.dots span{display:block;width:22px;height:22px;border-radius:50%;background:var(--c);transition:box-shadow .15s}
+.dots input:checked+span{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ink)}
+.dots .all span{width:auto;height:30px;padding:0 12px;border-radius:99px;background:var(--card2);color:var(--ink2);font-size:13px;font-weight:600;display:grid;place-items:center}
+.dots .all input:checked+span{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.dots input:focus-visible+span{outline:2px solid var(--ink2);outline-offset:4px}
+.dotlbl{margin:2px 0 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div class="app">
   <header class="top">
-    <p class="brand">Pocket</p>
+    <p class="brand"><span class="mark" aria-hidden="true">€</span>Pocket</p>
     <button class="pill" id="syncpill" data-act="sync" hidden><i></i><span>Synced</span></button>
     <button class="iconbtn" data-act="settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
@@ -243,7 +255,8 @@ const P = {
 };
 const ico = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.dot}</svg>`;
 const ICON_CHOICES = ['cart','fork','train','bag','bolt','ticket','heart','dot'];
-const COLORS = ['#9aa7b4','#c4b596','#93a79f','#b89c92','#a9a3bb','#a3b4c6','#bba98e','#8a8a8a','#adb79e','#c6a8a2'];
+const COLORS = ['#86b394','#d4b26f','#7c9fd0','#cf8a68','#a68fd0','#d695aa','#6fb3b0','#b5b06a','#8f96a3','#c47f7f'];
+const PREV_DEFAULTS = {"groceries": "#93a79f", "eating": "#c4b596", "transport": "#a3b4c6", "shopping": "#b89c92", "bills": "#9aa7b4", "fun": "#a9a3bb", "health": "#c6a8a2", "other": "#8a8a8a"};
 const OLD_COLORS = ['#2f6b52','#c9a45c','#5d8a9c','#b4693f','#6f7f4a','#7d9f8c','#c98b7a','#8e8a7a','#9b7aa0','#4d6b8a'];
 
 /* ---------- formatting (Dutch) ---------- */
@@ -269,14 +282,14 @@ const when = t => { const d = new Date(t.date); return dayLabel(d) + (t.noTime ?
 
 /* ---------- categories ---------- */
 const DEFAULT_CATS = [
-  {id:'groceries',name:'Groceries',limit:380,color:'#93a79f',icon:'cart'},
-  {id:'eating',name:'Eating out',limit:180,color:'#c4b596',icon:'fork'},
-  {id:'transport',name:'Transport',limit:130,color:'#a3b4c6',icon:'train'},
-  {id:'shopping',name:'Shopping',limit:150,color:'#b89c92',icon:'bag'},
-  {id:'bills',name:'Bills',limit:200,color:'#9aa7b4',icon:'bolt'},
-  {id:'fun',name:'Fun',limit:90,color:'#a9a3bb',icon:'ticket'},
-  {id:'health',name:'Health',limit:80,color:'#c6a8a2',icon:'heart'},
-  {id:'other',name:'Other',limit:60,color:'#8a8a8a',icon:'dot'}
+  {id:'groceries',name:'Groceries',limit:380,color:'#86b394',icon:'cart'},
+  {id:'eating',name:'Eating out',limit:180,color:'#d4b26f',icon:'fork'},
+  {id:'transport',name:'Transport',limit:130,color:'#7c9fd0',icon:'train'},
+  {id:'shopping',name:'Shopping',limit:150,color:'#cf8a68',icon:'bag'},
+  {id:'bills',name:'Bills',limit:200,color:'#8f96a3',icon:'bolt'},
+  {id:'fun',name:'Fun',limit:90,color:'#a68fd0',icon:'ticket'},
+  {id:'health',name:'Health',limit:80,color:'#d695aa',icon:'heart'},
+  {id:'other',name:'Other',limit:60,color:'#6f6f6f',icon:'dot'}
 ];
 const RULES = {
   groceries:['albert heijn','ah to go',' ah ','jumbo','lidl','aldi','dirk','plus ','coop','spar','picnic','ekoplaza','vomar','hoogvliet','supermarkt','supermarket','marqt','crisp','poiesz','deen','boni','nettorama','jan linders','dekamarkt','mcd supermarkt','agrimarkt','emte'],
@@ -295,7 +308,7 @@ function autoCat(merchant){
   return 'other';
 }
 
-const NEW_CAT_COLORS = {groceries:'#93a79f',eating:'#c4b596',transport:'#a3b4c6',shopping:'#b89c92',bills:'#9aa7b4',fun:'#a9a3bb',health:'#c6a8a2',other:'#8a8a8a'};
+const NEW_CAT_COLORS = {"groceries": "#86b394", "eating": "#d4b26f", "transport": "#7c9fd0", "shopping": "#cf8a68", "bills": "#8f96a3", "fun": "#a68fd0", "health": "#d695aa", "other": "#6f6f6f"};
 const fresh = () => ({v:3, theme:'dark', budget:1300, cats:DEFAULT_CATS.map(c => ({...c})), tx:[], goals:[], rules:{}, ov:{}, dropbox:null});
 
 let state, storageOK = true;
@@ -309,7 +322,7 @@ delete state.cloud; delete state.pendingDel; delete state.currency;
 state.tx.forEach(t => { delete t.pending; });
 // No sample data any more: remove anything left over from earlier versions.
 state.tx = state.tx.filter(t => !t.demo); state.goals = state.goals.filter(g => !g.demo);
-state.cats.forEach(c => { if (OLD_COLORS.includes(c.color)) c.color = NEW_CAT_COLORS[c.id] || COLORS[OLD_COLORS.indexOf(c.color)]; });
+state.cats.forEach(c => { if (OLD_COLORS.includes(c.color) || (PREV_DEFAULTS[c.id] && c.color === PREV_DEFAULTS[c.id])) c.color = NEW_CAT_COLORS[c.id] || COLORS[Math.max(0, OLD_COLORS.indexOf(c.color))]; });
 state.goals.forEach(g => { if (OLD_COLORS.includes(g.color)) g.color = COLORS[OLD_COLORS.indexOf(g.color)]; });
 state.theme = state.theme === 'light' ? 'light' : 'dark';
 function applyTheme(){ document.documentElement.dataset.theme = state.theme; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = state.theme === 'light' ? '#f6f6f5' : '#0f0f0f'; }
@@ -688,7 +701,8 @@ function transactions(){
   return `<h1 style="margin-top:8px">Transactions</h1>
   <div class="monthbar"><button data-act="prevm" aria-label="Previous month">${ico('left')}</button><div><span class="small muted">${esc(monthName(m))}</span><strong>${esc(money(sum(txs)))}</strong></div><button data-act="nextm" aria-label="Next month" ${isCurrent(m) ? 'disabled' : ''}>${ico('right')}</button></div>
   <label class="search">${ico('search')}<input id="q" type="search" placeholder="Search merchant or category" value="${esc(query)}" aria-label="Search transactions"></label>
-  <div class="chips" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px"><label><input type="radio" name="cf" value="" ${!catFilter ? 'checked' : ''} data-act="cf"><span>All</span></label>${state.cats.map(c => `<label><input type="radio" name="cf" value="${esc(c.id)}" ${catFilter === c.id ? 'checked' : ''} data-act="cf"><span style="white-space:nowrap"><i class="sw" style="background:${esc(c.color)}"></i>${esc(c.name)}</span></label>`).join('')}</div>
+  <div class="dots" role="radiogroup" aria-label="Filter by category"><label class="all"><input type="radio" name="cf" value="" ${!catFilter ? 'checked' : ''} data-act="cf" aria-label="All categories"><span>All</span></label>${state.cats.map(c => `<label title="${esc(c.name)}"><input type="radio" name="cf" value="${esc(c.id)}" ${catFilter === c.id ? 'checked' : ''} data-act="cf" aria-label="${esc(c.name)}"><span style="--c:${esc(c.color)}"></span></label>`).join('')}</div>
+  <p class="small muted dotlbl">${catFilter ? 'Showing ' + esc(catOf(catFilter).name) : 'All categories'}</p>
   <div class="btnrow">${state.dropbox && state.dropbox.link ? `<button class="btn" data-act="syncnow">${ico('sync')}Sync now</button>` : `<button class="btn" data-act="dropbox">${ico('box')}Dropbox</button>`}<button class="btn" data-act="import">${ico('upload')}Import</button><button class="btn primary" data-act="add">${ico('plus')}Add</button></div>
   ${demoBanner()}
   ${groups.length ? groups.map(g => `<p class="day"><span>${esc(dayLabel(new Date(g.t.date)))}</span><span>${esc(money(sum(g.items)))}</span></p><div class="card" style="margin-top:6px;padding:4px 16px"><ul class="rows">${g.items.map(txRow).join('')}</ul></div>`).join('')

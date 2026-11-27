@@ -1,6 +1,6 @@
 // Pocket offline helper: keeps a copy of the app so it opens without signal.
 // It always tries the internet first, so updates you upload show up next time.
-const CACHE = 'pocket-v2';
+const CACHE = 'pocket-v3';
 const FILES = ['./', './index.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', e => {
