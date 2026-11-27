@@ -279,7 +279,7 @@ const DEFAULT_CATS = [
   {id:'other',name:'Other',limit:60,color:'#8a8a8a',icon:'dot'}
 ];
 const RULES = {
-  groceries:['albert heijn','ah to go',' ah ','jumbo','lidl','aldi','dirk','plus ','coop','spar','picnic','ekoplaza','vomar','hoogvliet','supermarkt','supermarket','marqt','crisp'],
+  groceries:['albert heijn','ah to go',' ah ','jumbo','lidl','aldi','dirk','plus ','coop','spar','picnic','ekoplaza','vomar','hoogvliet','supermarkt','supermarket','marqt','crisp','poiesz','deen','boni','nettorama','jan linders','dekamarkt','mcd supermarkt','agrimarkt','emte'],
   eating:['cafe','café','coffee','koffie','starbucks','restaurant','mcdonald','burger','pizza','thuisbezorgd','uber eats','deliveroo','bakery','bakker','bagels','kfc','subway','sushi','vapiano','febo','bar ','lunch','dominos','new york pizza'],
   transport:['ns ','ns.nl','ns reizigers','gvb','ret ','htm','uber','bolt','shell','bp ','esso','tango','tinq','parking','parkeren','q-park','ov-chip','ovpay','taxi','swapfiets','arriva','connexxion','qbuzz','keolis'],
   shopping:['bol.com','bol ','amazon','zara','h&m','hema','action','ikea','coolblue','apple.com','mediamarkt','uniqlo','primark','zalando','decathlon','blokker','gamma','praxis','xenos'],
@@ -353,29 +353,107 @@ function parseDate(s){
   return {d, hit, time};
 }
 const unq = s => String(s).trim().replace(/^"(.*)"$/s, '$1').replace(/""/g, '"').trim();
-// Your Dropbox file: Merchant;Amount;Date  e.g.  Albert Heijn;32,80;27-11-2026
+/* ---------- text repair ----------
+   Some lines arrive "double-encoded": UTF-8 text that was read as Windows-1252, so € shows up as â‚¬
+   and a no-break space as Â . fixText turns those characters back into bytes and reads them as UTF-8.
+   If that isn't possible (some bytes were lost), it falls back to replacing the common patterns. */
+const CP1252 = {'€':0x80,'‚':0x82,'ƒ':0x83,'„':0x84,'…':0x85,'†':0x86,'‡':0x87,'ˆ':0x88,'‰':0x89,'Š':0x8A,'‹':0x8B,'Œ':0x8C,'Ž':0x8E,'‘':0x91,'’':0x92,'“':0x93,'”':0x94,'•':0x95,'–':0x96,'—':0x97,'˜':0x98,'™':0x99,'š':0x9A,'›':0x9B,'œ':0x9C,'ž':0x9E,'Ÿ':0x9F};
+function fixText(s){
+  s = String(s);
+  if (!/[ÂÃâ][\u0080-ÿ€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/.test(s)) return s;
+  try {
+    const bytes = [];
+    for (const ch of s) { const c = ch.codePointAt(0); if (c < 256) bytes.push(c); else if (CP1252[ch] !== undefined) bytes.push(CP1252[ch]); else throw 0; }
+    return new TextDecoder('utf-8', {fatal:true}).decode(new Uint8Array(bytes));
+  } catch (e) {}
+  return s.replace(/â‚¬/g, '€').replace(/â€¯/g, ' ').replace(/Â /g, ' ').replace(/Â(?=\s)/g, '')
+    .replace(/Ã©/g, 'é').replace(/Ã«/g, 'ë').replace(/Ã¨/g, 'è').replace(/Ã¶/g, 'ö').replace(/Ã¼/g, 'ü').replace(/Ã¯/g, 'ï').replace(/Ã¤/g, 'ä');
+}
+
+/* Format 1: Merchant;Amount;Date   e.g.  Poiesz;3,50;27-11-2026 */
+function parseSemicolon(line){
+  let cols = line.split(';').map(unq);
+  if (cols.length < 3) return null;
+  if (cols.length > 3) cols = [cols.slice(0, cols.length - 2).join(';'), cols[cols.length - 2], cols[cols.length - 1]];
+  const [merchant, a, ds] = cols, amount = parseAmount(a), pd = parseDate(ds);
+  if (!merchant) return {why:'Merchant is empty'};
+  if (isNaN(amount)) return {why:'Amount is not a number'};
+  if (!pd) return {why:'Date not recognised (expected DD-MM-YYYY)'};
+  return {row:{merchant, amount, date:pd.d.toISOString(), noTime:!pd.time, fmt:'semicolon'}};
+}
+
+/* Format 2: Apple Wallet text, fields split by tabs, e.g.  4<TAB>Poiesz€ 3<TAB>5027 Nov 2026 at 15:05
+   The decimal comma of "€ 3,50" became a field break, so the cents (50) sit glued to the day (27).
+   A day has at most 2 digits, so 3–4 digits right before the month always mean cents + day. */
+const CUR = '(?:€|eur\\b|\\uFFFD)';
+function parseWallet(text){
+  const s = fixText(text).replace(/[  ]/g, ' ');
+  const dre = /(\d+)\s*([A-Za-z]{3,})\.?,?\s+(\d{4})\b(?:[^\d\n]{0,6}?(\d{1,2})[:.](\d{2}))?/g;
+  let dm = null, m;
+  while ((m = dre.exec(s))) if (MON[m[2].slice(0, 3).toLowerCase()] !== undefined) dm = m; // last real date on the line
+  if (!dm) return null;
+  const before = s.slice(0, dm.index);
+  let am = null, euros, cents = null, sign = 1, merchant, rest;
+  let rx = new RegExp('(-)?\\s*' + CUR + '\\s*(-)?\\s*(\\d{1,3}(?:[.\\s]\\d{3})+|\\d+)(?:([.,])(\\d{1,2})(?!\\d))?', 'gi');
+  while ((m = rx.exec(before))) am = m; // the euro amount closest to the date
+  if (am) { euros = am[3]; if (am[5] !== undefined) cents = am[5].padEnd(2, '0'); sign = am[1] || am[2] ? -1 : 1; }
+  else { // "3,50 €" with the sign after the number
+    rx = new RegExp('(-)?(\\d{1,3}(?:[.\\s]\\d{3})+|\\d+)(?:([.,])(\\d{2}))?\\s*' + CUR, 'gi');
+    while ((m = rx.exec(before))) am = m;
+    if (!am) return null; // no euro sign: we can't tell the amount apart from other numbers, so don't guess
+    euros = am[2]; if (am[4]) cents = am[4]; sign = am[1] ? -1 : 1;
+  }
+  euros = euros.replace(/[.\s]/g, '');
+  merchant = before.slice(0, am.index); rest = before.slice(am.index + am[0].length);
+  if (cents === null) { const c = rest.match(/^[\s,.]*(\d{2})[\s,.]*$/); if (c) { cents = c[1]; rest = ''; } } // "€ 3<TAB>50<TAB>27 Nov"
+  const D = dm[1]; let day;
+  if (cents === null && (D.length === 3 || D.length === 4)) { cents = D.slice(0, 2); day = D.slice(2); }
+  else if (D.length <= 2) day = D;
+  else return null; // digits we can't split safely
+  if (!merchant.trim() && rest.trim()) merchant = rest; // amount came before the merchant
+  merchant = merchant.replace(/^\s*#?\d+\s*[\t,;|]\s*/, '') // leading transaction number
+    .replace(/[\t|;]+/g, ' ').replace(/^[\s,.:\-–—]+|[\s,.:\-–—]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+  if (!merchant || /^\d+$/.test(merchant)) return null;
+  const mon = MON[dm[2].slice(0, 3).toLowerCase()], y = +dm[3], dd = +day;
+  const hasTime = dm[4] !== undefined && +dm[4] < 24 && +dm[5] < 60;
+  const d = new Date(y, mon, dd, hasTime ? +dm[4] : 12, hasTime ? +dm[5] : 0);
+  if (!dd || d.getMonth() !== mon || d.getDate() !== dd || y < 2000 || y > 2100) return null;
+  const amount = sign * parseFloat(euros + '.' + (cents || '00'));
+  if (!isFinite(amount)) return null;
+  return {merchant, amount, date:d.toISOString(), noTime:!hasTime, fmt:'wallet'};
+}
+
+/* A manual Shortcut test run writes only a date and time, e.g. "27 Nov 2026 at 12:30". */
+function isTestLine(s){
+  const pd = parseDate(s); if (!pd) return false;
+  let r = s; for (const h of pd.hit.split('|')) r = r.replace(h, ' ');
+  return !/[A-Za-z0-9€]/.test(r.replace(/\b(at|om)\b/gi, ''));
+}
+
 function parseCsv(text){
   const rows = [], bad = [], tests = [];
   String(text).replace(/^﻿/, '').split(/\r?\n|\r/).forEach((raw, i) => {
     const line = raw.trim(); if (!line) return;
-    let cols = line.split(';').map(unq);
-    if (i === 0 && /merchant|winkel|naam/i.test(cols[0]) && /amount|bedrag/i.test(cols[1] || '')) return;
-    if (cols.length === 1 && parseDate(cols[0])) { tests.push({n:i + 1, line}); return; } // a manual test run: date only
-    if (cols.length < 3) { bad.push({n:i + 1, line, why:cols.length === 1 ? 'Only one value on this line. Expected Merchant;Amount;Date' : 'Only two values. Expected Merchant;Amount;Date'}); return; }
-    if (cols.length > 3) cols = [cols.slice(0, cols.length - 2).join(';'), cols[cols.length - 2], cols[cols.length - 1]];
-    const [merchant, a, ds] = cols;
-    const amount = parseAmount(a), pd = parseDate(ds);
-    if (!merchant) { bad.push({n:i + 1, line, why:'Merchant is empty'}); return; }
-    if (isNaN(amount)) { bad.push({n:i + 1, line, why:'Amount is not a number'}); return; }
-    if (!pd) { bad.push({n:i + 1, line, why:'Date not recognised (expected DD-MM-YYYY)'}); return; }
-    rows.push({merchant, amount, date:pd.d.toISOString(), noTime:!pd.time});
+    try {
+      const fixed = fixText(line), cols = fixed.split(';').map(unq);
+      if (i === 0 && /merchant|winkel|naam/i.test(cols[0]) && /amount|bedrag/i.test(cols[1] || '')) return; // header row
+      const sc = parseSemicolon(fixed);
+      if (sc && sc.row) { rows.push(sc.row); return; }
+      const w = parseWallet(fixed);
+      if (w) { rows.push(w); return; }
+      if (isTestLine(fixed)) { tests.push({n:i + 1, line}); return; }
+      bad.push({n:i + 1, line, why:sc ? sc.why : 'Couldn’t find a merchant, a € amount and a date on this line'});
+    } catch (e) { bad.push({n:i + 1, line, why:'Couldn’t read this line'}); }
   });
   return {rows, bad, tests};
 }
 const AMT_RE = /(?:[€$£]\s?-?\s?\d[\d.,]*|-?\d[\d.,]*\s?(?:€|eur\b|\$|£))/i;
 function parseLine(line){
   let s = line.trim(); if (!s || /^spending tracker$/i.test(s)) return null;
-  if (s.split(';').length === 3) { const r = parseCsv(s).rows[0]; if (r) return r; }
+  const fx = fixText(s), sc = parseSemicolon(fx); if (sc && sc.row) return sc.row;
+  const w = parseWallet(fx); if (w) return w;
+  if (isTestLine(fx)) return null;
+  s = fx;
   s = s.replace(/^[-•*·]\s*/, '');
   const parts = s.split(/\s*[|;\t]\s*/).filter(Boolean);
   let date = null, time = false, amount = NaN, merchant = '';
@@ -450,7 +528,10 @@ function applyDropbox(rows){
     if (ov.hidden) continue;
     out.push({id, merchant:r.merchant, amount:r.amount, date:r.date, noTime:r.noTime, cat:ov.cat && state.cats.some(c => c.id === ov.cat) ? ov.cat : autoCat(r.merchant), src:'dropbox'});
   }
-  state.tx = others.concat(out);
+  // Keep purchases synced earlier even if they're no longer in the file (e.g. the file was recreated).
+  const outIds = new Set(out.map(t => t.id));
+  const kept = state.tx.filter(t => t.src === 'dropbox' && !outIds.has(t.id) && !(state.ov[t.id] || {}).hidden);
+  state.tx = others.concat(kept, out);
   return out.filter(t => !prev.has(t.id)).length;
 }
 function paintPill(){
